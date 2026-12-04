@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use this framework or tool, please cite it as below."
-title: "CATS and change absorption capacity: absorption-meter"
+message: "If you use this software, please cite it as below."
+title: "absorption-meter: measuring change absorption and delivery debt from version-control history"
 type: software
 version: 0.3.0
 date-released: 2026-11-27
@@ -12,8 +12,12 @@ authors:
   - family-names: Gopalsamy
     given-names: Lakshmi Priya
     orcid: "https://orcid.org/0009-0002-3628-2540"
+abstract: "Open-source command-line tool and GitHub Action that measures, from a repository's version-control history, how much change a team produces, how much of it is absorbed without rework, and where unabsorbed change builds up as delivery debt; it also flags API and schema changes that break compatibility without a version bump. It implements the measurement model of the CATS framework."
 keywords:
   - DORA metrics
   - delivery debt
   - AI-assisted software development
   - absorption capacity
+  - mining software repositories
+  - software metrics
+  - CATS framework

@@ -1,50 +1,40 @@
-# CATS and change absorption capacity
+# absorption-meter
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24521870.svg)](https://doi.org/10.5281/zenodo.24521870)
 
-**AI raised how fast your team can produce change. Did it raise how fast your system can absorb it?**
+**See when a repository produces change faster than it can absorb it, from the history you already have.**
+
+`absorption-meter` is an open-source command-line tool and GitHub Action. It reads a repository's
+version-control history (and, optionally, pull requests and your own delivery data) and reports, month by
+month, how much change the team produces, how much of it sticks without rework, and where unabsorbed
+change is building up as **delivery debt**. It also flags API and schema changes that broke compatibility
+without a version bump.
+
+It works on any Git repository. It needs no data about AI usage and compares a repository only with its
+own history, never with other teams.
 
 Created and maintained by **Lakshmi Priya Gopalsamy** ([ORCID 0009-0002-3628-2540](https://orcid.org/0009-0002-3628-2540)).
-The change absorption model, the CATS framework and the measurement methodology are the author's
-research; `absorption-meter` is their reference implementation.
+`absorption-meter` is an independent open-source tool. It implements the change absorption model from the
+author's [CATS framework](#background-the-cats-framework), and can be used on its own.
 
-> **Status.** A research framework with a reference implementation. The measures are practical
-> proxies, and the decision thresholds are starting points to tune to your team's own history.
+> **Status: early-stage research software.** Every measure is a proxy, and the decision thresholds are
+> starting points to tune to your own history. The rework measure is being validated: see
+> [Accuracy of the rework measure](#accuracy-of-the-rework-measure).
 
-This repository holds an open framework and a tool built around one idea. When production
-outruns absorption, the gap builds up as **delivery debt**. DORA metrics measure the pipeline, so they
-can stay green while the debt grows. Practitioners have started calling the constraint *absorption
-capacity*. This work makes it measurable, shows where the debt hides, and says what to do about it.
+## What it tells you
 
-Delivery debt is broader than technical debt: technical debt is shortcuts in the code or design;
-delivery debt is change shipped faster than the team could verify, integrate, observe and decide on it.
-It can settle in the code (weak tests, coupling) or outside it (missing telemetry, unowned decisions).
+| Question | What the report shows |
+|---|---|
+| Is change being absorbed? | Production (**P**, changes merged, weighted by size), absorption (**A**, the part not reverted, hotfixed or reworked within 14 days) and the absorption ratio **AR_repo = A / P**, month by month |
+| Is unabsorbed change piling up? | Delivery-debt signals, and the delivery metrics they hide behind (paired metrics, below) |
+| Are changes getting harder to make? | Change cost: lines and top-level modules touched per change |
+| Are tests keeping up? | Share of code changes merged without test changes |
+| Are interfaces breaking silently? | OpenAPI, Swagger and JSON Schema changes that broke compatibility without a version bump |
+| Was the change actually examined? | Late rework, review depth, unreviewed share and examined absorption (with pull-request data) |
+| What should we do? | A decision, **Scale**, **Hold** or **Address**, from decision rules R0–R6, judged against the repository's own baseline |
 
-| | What | Where |
-|---|---|---|
-| 📘 | **Playbook:** the framework in practice: the matrix, paired metrics, decision rules, a two-week start, a self-check | [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md) |
-| 🛠️ | **Tool:** `absorption-meter`, a CLI and GitHub Action that computes the paired metrics and flags contract drift | [`src/absorption_meter/`](src/absorption_meter/) |
-
-## The framework in 30 seconds
-
-- **P** (production): changes merged, weighted by size. **A** (absorption): the part not reverted, hotfixed
-  or reworked within 14 days. **AR = A / P**. The full model also requires a first-run CI pass; git history
-  doesn't record CI, so the tool reports the repository proxy **AR_repo**.
-- Delivery debt hides in five places: **contracts, verification, observability, coupling, decisions**.
-- **CATS** raises absorption: **C**ontracts, **A**utomated verification, **T**elemetry,
-  **S**implification. Human decision ownership is the governance layer beneath all four.
-- **Paired metrics.** Read each DORA outcome metric next to an earlier signal from the controls:
-
-  | DORA metric | Paired indicator |
-  |---|---|
-  | Deployment frequency | Verification effectiveness: mutation score or critical requirements verified (code changes without test changes as proxy; rework rate corroborates) |
-  | Lead time | Decision latency; change cost |
-  | Change failure rate | Contract drift |
-  | Recovery time | Telemetry coverage; time to detect |
-
-  A DORA metric that improves or holds while its indicator worsens is the signature of hidden debt.
-- **Decision rules R0–R6** say when to scale AI use, when to hold, and which control to invest in first,
-  judged against your team's own baseline.
+Typical uses: watching delivery health while a team adopts AI coding assistants; setting a baseline
+before a rollout; and studying how repositories behave as the volume and size of change grow.
 
 ## Quick start
 
@@ -83,6 +73,96 @@ compatibility without a version bump. This is a partial compatibility check, not
 validation (see [Scope and limitations](#scope-and-limitations)). `absorption-meter export path/to/repo -o data.jsonl` writes a
 shareable dataset that holds no names, e-mail addresses or commit messages.
 
+### GitHub Action
+
+```yaml
+on:
+  schedule: [{ cron: "0 6 1 * *" }]   # monthly
+  workflow_dispatch:
+jobs:
+  absorption:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: lakshmipriyagopalsamy/absorption-meter@v0.3.0
+        with: { github-prs: "true" }
+```
+
+The report appears in the job summary. For production workflows, pin the action to the release's
+full commit SHA instead of the tag (`uses: lakshmipriyagopalsamy/absorption-meter@<sha>  # v0.3.0`).
+
+## How it measures
+
+- **AR_repo.** The full absorption model also requires a first-run CI pass; git history doesn't record
+  CI, so the tool reports the repository proxy **AR_repo**.
+- **Delivery debt** is broader than technical debt. Technical debt is shortcuts in the code or design;
+  delivery debt is change shipped faster than the team could verify, integrate, observe and decide on it.
+  DORA metrics measure the pipeline, so they can stay green while delivery debt grows.
+- **Paired metrics.** The report reads each DORA outcome metric next to an earlier signal:
+
+  | DORA metric | Paired indicator |
+  |---|---|
+  | Deployment frequency | Verification effectiveness: mutation score or critical requirements verified (code changes without test changes as proxy; rework rate corroborates) |
+  | Lead time | Decision latency; change cost |
+  | Change failure rate | Contract drift |
+  | Recovery time | Telemetry coverage; time to detect |
+
+  A DORA metric that improves or holds while its indicator worsens is the signature of hidden debt.
+- **Decision rules R0–R6** turn the signals into Scale, Hold or Address, against the repository's own
+  baseline (by default the last 3 months against the previous 6).
+
+Operational definitions of every measure are in [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md#9-operational-definitions)
+and the rework rule is specified in [`docs/METHOD-v0.3.md`](docs/METHOD-v0.3.md).
+
+## Scope and limitations
+
+The tool measures what version control and optional team data can show. It does not run mutation
+tests, instrument services or judge whether a human decision was a good one.
+
+| Area (CATS control) | What `absorption-meter` does | Coverage |
+|---|---|---|
+| Contracts | Detects selected breaking changes in OpenAPI 3, Swagger 2 and JSON Schema files: removed paths, operations, 2xx responses or properties; newly required inputs; type changes; removed request enum values. External `$ref` targets, constraint changes (`pattern`, `minLength` …), `oneOf`/`anyOf`/`allOf`, AsyncAPI, protobuf and GraphQL are not analyzed | Partial |
+| Automated verification | Share of code changes merged without test changes (a proxy); accepts team-reported mutation score or critical-requirements coverage | Partial |
+| Telemetry | Accepts team-reported telemetry coverage, time to detect and recovery time | Partial (team data) |
+| Simplification | Change cost: lines and top-level modules touched per change | Proxy |
+| Ownership and decisions | Pull-request decision latency, review depth, unreviewed share and examined absorption (with `--github`); decision rules R0–R6 | Partial |
+
+### Accuracy of the rework measure
+
+Rework is detected from reverts and from fix-like follow-up changes to the same files within 14 days. It
+misses silent fixes. Since v0.3 it ignores maintenance titles and hub files (changelogs, manifests, files
+most changes touch), which reduced over-counting ([comparison](examples/rule_comparison.md)).
+
+A first hand-labelled check found that over-counting remains high in a busy repository: of 30 randomly
+sampled Homebrew links flagged by the v0.3 rule, 5 were judged real fixes (17%, 95% CI 8–35%; one
+labeller). Treat AR_repo as indicative, and read it as a trend within one repository, not as a level. A
+stricter line-level rule, which links a fix only to the change that wrote the lines it modifies, is being
+evaluated in a blind second round; results will be reported here whatever they show.
+
+### Absorbed or unexamined?
+
+Low rework can mean a change was solid, or that nobody looked closely and its defects surfaced later, in
+production or on field devices, outside the git window. Since v0.2.0 the report separates the two:
+- **Late rework:** fixes 15–90 days after merging (`--late-window`), over changes whose window has closed;
+- **Examined absorption** and **unreviewed share** (with `--github` or `--prs`): how much absorbed change was
+  actually reviewed by someone other than its author. A rising unreviewed share also fires R6;
+- **Escaped defects** and **days to first defect** (team data): failures git never sees. Rising escaped
+  defects fire R3.
+
+When these point the other way from AR_repo, the report lists **cautions** under the decision. Cautions
+qualify the verdict; they never change it on their own.
+
+See it in one command, with no GitHub token: the `examples/unexamined/` team keeps AR_repo near 0.89, so AR
+alone says *Scale cautiously*, while its review and defect data turn the verdict to *Address* with five
+cautions:
+
+```bash
+absorption-meter analyze --input examples/unexamined/changes.jsonl \
+  --prs examples/unexamined/prs.json --team-metrics examples/unexamined/team.csv
+```
+
 ## Reproducibility
 
 [`examples/`](examples/) holds:
@@ -106,67 +186,16 @@ shareable dataset that holds no names, e-mail addresses or commit messages.
 | Tests | `pytest`: includes merge counting, window boundaries, the matured-cohort replay, and checks that every worked-example number follows from the committed outputs |
 | Performance | Linear in history length: about 2 s for 100,000 changes ([benchmark](docs/BENCHMARK.md)) |
 
-### GitHub Action
+## Background: the CATS framework
 
-```yaml
-on:
-  schedule: [{ cron: "0 6 1 * *" }]   # monthly
-  workflow_dispatch:
-jobs:
-  absorption:
-    runs-on: ubuntu-latest
-    permissions: { contents: read, pull-requests: read }
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: lakshmipriyagopalsamy/absorption-meter@v0.3.0
-        with: { github-prs: "true" }
-```
+`absorption-meter` grew out of the author's research on the *AI velocity paradox*: AI raises how fast a
+team can produce change, but not how fast its system can absorb that change. The **CATS framework**
+describes how to raise absorption with four controls, **C**ontracts, **A**utomated verification,
+**T**elemetry and **S**implification, on top of human decision ownership, and when to scale AI use or hold.
 
-The report appears in the job summary. For production workflows, pin the action to the release's
-full commit SHA instead of the tag (`uses: lakshmipriyagopalsamy/absorption-meter@<sha>  # v0.3.0`).
-
-## Scope and limitations
-
-The tool measures what version control and optional team data can show. It does not run mutation
-tests, instrument services or judge whether a human decision was a good one.
-
-| CATS part | What `absorption-meter` does | Coverage |
-|---|---|---|
-| Contracts | Detects selected breaking changes in OpenAPI 3, Swagger 2 and JSON Schema files: removed paths, operations, 2xx responses or properties; newly required inputs; type changes; removed request enum values. External `$ref` targets, constraint changes (`pattern`, `minLength` …), `oneOf`/`anyOf`/`allOf`, AsyncAPI, protobuf and GraphQL are not analyzed | Partial |
-| Automated verification | Share of code changes merged without test changes (a proxy); accepts team-reported mutation score or critical-requirements coverage | Partial |
-| Telemetry | Accepts team-reported telemetry coverage, time to detect and recovery time | Partial (team data) |
-| Simplification | Change cost: lines and top-level modules touched per change | Proxy |
-| Ownership and decisions | Pull-request decision latency, review depth, unreviewed share and examined absorption (with `--github`); decision rules R0–R6 | Partial |
-
-### What the measures can and can't tell you
-
-Every measure is a proxy. Rework is detected from reverts and fix-like follow-up changes to the same
-files: it misses silent fixes. Since v0.3 it ignores maintenance titles and hub files (changelogs,
-manifests, files most changes touch), which removed most over-counting in busy repositories
-([comparison](examples/rule_comparison.md)), but very busy codebases can still over-count. Compare a repository with its
-own history, never with another team's numbers. Operational definitions of every measure are in the [playbook](docs/PLAYBOOK.md#9-operational-definitions).
-
-**Absorbed or unexamined?** Low rework can mean a change was solid, or that nobody looked closely and its
-defects surfaced later, in production or on field devices, outside the git window. Since v0.2.0 the
-report separates the two:
-- **Late rework:** fixes 15–90 days after merging (`--late-window`), over changes whose window has closed;
-- **Examined absorption** and **unreviewed share** (with `--github` or `--prs`): how much absorbed change was
-  actually reviewed by someone other than its author. A rising unreviewed share also fires R6;
-- **Escaped defects** and **days to first defect** (team data): failures git never sees. Rising escaped
-  defects fire R3.
-
-When these point the other way from AR_repo, the report lists **cautions** under the decision. Cautions
-qualify the verdict; they never change it on their own.
-
-See it in one command, with no GitHub token: the `examples/unexamined/` team keeps AR_repo near 0.89, so AR
-alone says *Scale cautiously*, while its review and defect data turn the verdict to *Address* with five
-cautions:
-
-```bash
-absorption-meter analyze --input examples/unexamined/changes.jsonl \
-  --prs examples/unexamined/prs.json --team-metrics examples/unexamined/team.csv
-```
+The framework is documented separately in the [CATS playbook](docs/PLAYBOOK.md), which also explains how
+to apply it with or without this tool. The tool implements the framework's measurement model; the
+framework does not depend on the tool.
 
 ## Development
 
@@ -178,13 +207,16 @@ scripts/reproduce.sh                               # regenerate all example outp
 
 ## Citing
 
-Cite the software as: Gopalsamy, L. P. *absorption-meter* (software). Zenodo.
-[doi:10.5281/zenodo.24521870](https://doi.org/10.5281/zenodo.24521870) (all versions; v0.3.0, which produced the article's worked example, is
+Cite the software as: Gopalsamy, L. P. *absorption-meter: measuring change absorption and delivery debt
+from version-control history* (software). Zenodo.
+[doi:10.5281/zenodo.24521870](https://doi.org/10.5281/zenodo.24521870) (all versions; v0.3.0 is
 [10.5281/zenodo.24600745](https://doi.org/10.5281/zenodo.24600745)). See also [`CITATION.cff`](CITATION.cff).
-The worked example in the accompanying article uses the v0.3 rework rule; `tests/test_paper_numbers.py`
-checks every number in it on every change. Results from earlier versions remain reproducible with
-`--rework-rule legacy` (checked by `test_legacy_rule_reproduces_v0_2_homebrew_exactly`). The ideas were first presented in *The AI Velocity Paradox*
-(October 2026) and at Raptors Conference 2026. An accompanying article is in preparation.
+Results from earlier versions remain reproducible with `--rework-rule legacy` (checked by
+`test_legacy_rule_reproduces_v0_2_homebrew_exactly`).
+
+To refer to the framework, cite the [CATS playbook](docs/PLAYBOOK.md). The ideas were first presented in
+*The AI Velocity Paradox* (October 2026) and at Raptors Conference 2026. A research article is in
+preparation.
 
 ## License
 

@@ -23,6 +23,7 @@ dev = ["pytest>=7"]
 
 [project.urls]
 Repository = "https://github.com/lakshmipriyagopalsamy/absorption-meter"
+"CATS framework" = "https://github.com/lakshmipriyagopalsamy/absorption-meter/blob/main/docs/PLAYBOOK.md"
 
 [project.scripts]
 absorption-meter = "absorption_meter.cli:main"
