@@ -223,4 +223,4 @@ preparation.
 
 ## License
 
-Code: [MIT](LICENSE). Documentation (`docs/`): [CC BY 4.0](LICENSE-docs.md).
+Code: [MIT](LICENSE.txt). Documentation (`docs/`): [CC BY 4.0](LICENSE-docs.md).
