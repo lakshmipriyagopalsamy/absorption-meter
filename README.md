@@ -64,6 +64,7 @@ Options:
 | `--robust` | Median and MAD baseline instead of mean and standard deviation (resists outlier months) |
 | `--prs prs.json` | Pull-request data saved as JSON (the records `--github` reads), analyzed offline |
 | `--rework-rule legacy` | The v0.2 rework rule (v0.3 default: ignore maintenance titles and hub files when linking fixes) |
+| `--rework-rule line` | Line-level rule (experimental): link a fix only to the changes that last wrote the lines it deletes or modifies (`git blame`). Slower; for a dataset, export it with `--line-rework` |
 | `--late-window 90` | Days for late rework: fixes after the 14-day window but within this many days |
 | `--input data.jsonl` | Analyze an exported dataset instead of a repository |
 | `--as-of YYYY-MM-DD` | Analysis date: changes whose 14-day window hasn't closed by then are left out of P and A (default: today, or `--until`; a dataset uses the date it was read) |
@@ -138,8 +139,10 @@ most changes touch), which reduced over-counting ([comparison](examples/rule_com
 A first hand-labelled check found that over-counting remains high in a busy repository: of 30 randomly
 sampled Homebrew links flagged by the v0.3 rule, 5 were judged real fixes (17%, 95% CI 8–35%; one
 labeller). Treat AR_repo as indicative, and read it as a trend within one repository, not as a level. A
-stricter line-level rule, which links a fix only to the change that wrote the lines it modifies, is being
-evaluated in a blind second round; results will be reported here whatever they show.
+stricter line-level rule, which links a fix only to the change that wrote the lines it modifies, is
+available as `--rework-rule line` and is being evaluated in a blind second round; results will be reported
+here whatever they show. On the same Homebrew history it keeps 199 of the 1,530 v0.3 links and flags 177
+changes as reworked instead of 884. It cannot link fixes that only add lines.
 
 ### Absorbed or unexamined?
 

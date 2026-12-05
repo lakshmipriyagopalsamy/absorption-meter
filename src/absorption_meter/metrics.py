@@ -41,7 +41,7 @@ HUB_PATTERN = re.compile(
 )
 HUB_SHARE = 0.10        # a path touched by more than this share of changes is a hub ...
 HUB_MIN_CHANGES = 100   # ... in a history of at least this many changes
-RULES = ("strict", "legacy")
+RULES = ("strict", "legacy", "line")
 
 
 def is_fix(change: Change, rule: str = "strict") -> bool:
@@ -176,10 +176,14 @@ def rework_flags(changes: Sequence[Change], window_days: int = 14, rule: str = "
     the files they touch rather than with every pair of changes.
 
     ``rule="strict"`` (default, v0.3) ignores maintenance titles and links only through non-hub files;
-    ``rule="legacy"`` is the v0.1/v0.2 rule (docs/METHOD-v0.3.md).
+    ``rule="legacy"`` is the v0.1/v0.2 rule (docs/METHOD-v0.3.md);
+    ``rule="line"`` links a strict-rule fix only to the changes that last wrote the lines it deletes or
+    modifies (``Change.line_reworks``, set by ``lines.add_line_links``).
     """
     if rule not in RULES:
         raise ValueError(f"unknown rework rule {rule!r}")
+    if rule == "line":
+        return _line_rework_flags(changes, window_days)
     ordered = sorted(changes, key=lambda c: c.timestamp)
     hubs = hub_paths(ordered) if rule == "strict" else set()
     window = window_days * DAY
@@ -208,6 +212,33 @@ def rework_flags(changes: Sequence[Change], window_days: int = 14, rule: str = "
             by_path.setdefault(path, []).append(j)
         by_prefix.setdefault(later.sha[:7], []).append(j)
     return {c.sha: flagged[i] for i, c in enumerate(ordered)}
+
+
+def _line_rework_flags(changes: Sequence[Change], window_days: int) -> Dict[str, bool]:
+    """The ``line`` rule: reverts as in the other rules; fixes flag only their line-level links."""
+    ordered = sorted(changes, key=lambda c: c.timestamp)
+    window = window_days * DAY
+    flagged = {c.sha: False for c in ordered}
+    by_sha = {c.sha: c for c in ordered}
+    by_prefix: Dict[str, List[Change]] = {}
+    for c in ordered:
+        by_prefix.setdefault(c.sha[:7], []).append(c)
+    for later in ordered:
+        cutoff = later.timestamp - window
+        target = later.reverted_sha
+        if target:
+            for c in by_prefix.get(target[:7], ()):
+                if cutoff <= c.timestamp < later.timestamp:
+                    flagged[c.sha] = True
+        if is_fix(later, "strict"):
+            if later.line_reworks is None:
+                raise ValueError("the line rework rule needs line-level links: analyze a repository, "
+                                 "or export the dataset with --line-rework")
+            for sha in later.line_reworks:
+                earlier = by_sha.get(sha)
+                if earlier is not None and cutoff <= earlier.timestamp < later.timestamp:
+                    flagged[sha] = True
+    return flagged
 
 
 def release_failures(tags: Sequence[Tuple[int, str]], window_days: int = 7) -> List[Tuple[int, bool, Optional[float]]]:

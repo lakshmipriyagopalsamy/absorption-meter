@@ -56,6 +56,9 @@ class Change:
     # Fix flags stored in datasets (which keep no messages). None means: decide from the subject.
     fix_strict: Optional[bool] = None
     fix_legacy: Optional[bool] = None
+    # For the ``line`` rework rule: earlier changes whose lines this fix deletes or modifies (lines.py).
+    # None means not computed (or not a fix).
+    line_reworks: Optional[List[str]] = None
 
     @property
     def lines(self) -> int:

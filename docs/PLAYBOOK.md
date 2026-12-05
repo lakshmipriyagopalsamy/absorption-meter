@@ -188,6 +188,7 @@ owner, and run the tool again next month (section 7 has the 30-day path).
 | `--robust` | Median-based baseline, steadier when one unusual month would skew the comparison |
 | `--prs prs.json` | Pull-request data saved as JSON (the records `--github` reads), analyzed offline |
 | `--rework-rule legacy` | The v0.2 rework rule (v0.3 default: ignore maintenance titles and hub files when linking fixes) |
+| `--rework-rule line` | Line-level rule (experimental): link a fix only to the changes that last wrote the lines it deletes or modifies (`git blame`). Slower; for a dataset, export it with `--line-rework` |
 | `--late-window 90` | Late rework: fixes after the 14-day window but within this many days |
 
 **Sharing results without sharing code.** `export` writes a dataset with change sizes, file paths, fix

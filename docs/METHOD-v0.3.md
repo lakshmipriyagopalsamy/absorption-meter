@@ -54,6 +54,10 @@ Everything else stays as it is:
 ## Reproducibility
 
 - The v0.2 rule remains available as `--rework-rule legacy`.
+- An experimental line-level rule is available as `--rework-rule line` (since v0.4): a strict-rule fix links
+  only to the first-parent changes that last wrote the lines it deletes or modifies (`git diff -U0 -w`, then
+  `git blame --first-parent -w` on the fix's parent). Reverts link as before; fixes that only add lines link
+  to nothing. Datasets store these links (`line_reworks`) when exported with `--line-rework`.
 - Datasets record both fix flags: `fix` (v0.3 rule) and `fix_legacy` (v0.2 rule). Older datasets, which
   have only `fix`, are read as legacy.
 - The article's worked example will be re-run with the v0.3 rule. Its v0.1.1 results stay reproducible

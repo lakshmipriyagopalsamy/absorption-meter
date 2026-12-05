@@ -30,7 +30,7 @@ FORMAT = "absorption-meter/changes@1"
 
 
 def _change_record(c: Change) -> dict:
-    return {
+    rec = {
         "type": "change",
         "sha": c.sha,
         "t": c.timestamp,
@@ -40,6 +40,9 @@ def _change_record(c: Change) -> dict:
         "reverts": c.reverted_sha,
         "files": [[f.path, f.added, f.deleted] for f in c.files],
     }
+    if c.line_reworks is not None:
+        rec["line_reworks"] = c.line_reworks
+    return rec
 
 
 def write_dataset(
@@ -53,6 +56,8 @@ def write_dataset(
 ) -> None:
     meta = {"type": "meta", "format": FORMAT, "tool": f"absorption-meter {__version__}",
             "source": source, "commit": commit, "tags": [[ts, name] for ts, name in tags]}
+    if any(c.line_reworks is not None for c in changes):
+        meta["line_rework"] = True   # fixes carry line-level links: the line rework rule can be used
     if as_of is not None:
         meta["as_of"] = as_of   # the date the history was read: the default analysis date for this dataset
     out.write(json.dumps(meta, separators=(",", ":")) + "\n")
@@ -88,7 +93,8 @@ def read_dataset(lines: Iterable[str]) -> Tuple[dict, List[Change], List[Tuple[i
             legacy = rec.get("fix_legacy")
             changes.append(Change(rec["sha"], int(rec["t"]), list(rec.get("parents", [])), "", subject, body, files,
                                   fix_strict=bool(rec["fix"]) if legacy is not None else None,
-                                  fix_legacy=bool(legacy) if legacy is not None else bool(rec.get("fix"))))
+                                  fix_legacy=bool(legacy) if legacy is not None else bool(rec.get("fix")),
+                                  line_reworks=rec.get("line_reworks")))
         elif kind == "drift":
             drift.append(DriftEvent(rec["sha"], int(rec["t"]), rec["path"], rec.get("old_version"),
                                     rec.get("new_version"), [Breaking(k, loc) for k, loc in rec.get("breaking", [])]))

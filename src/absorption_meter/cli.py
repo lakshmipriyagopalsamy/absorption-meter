@@ -37,8 +37,10 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("analyze", help="paired metrics and monthly table")
     _common(a)
     a.add_argument("--rework-window", type=int, default=14, help="days after a change to look for rework (default 14)")
-    a.add_argument("--rework-rule", choices=("strict", "legacy"), default="strict",
+    a.add_argument("--rework-rule", choices=("strict", "legacy", "line"), default="strict",
                    help="strict (default): ignore maintenance titles and hub files when linking fixes; "
+                   "line: link a fix only to the changes that last wrote the lines it changes (git blame; "
+                   "slower; a dataset needs export --line-rework); "
                    "legacy: the v0.1/v0.2 rule (see docs/METHOD-v0.3.md)")
     a.add_argument("--late-window", type=int, default=90,
                    help="days for late rework: fixes after the rework window but within this many days (default 90)")
@@ -67,6 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--output", "-o", required=True, help="dataset file to write (JSON lines)")
     e.add_argument("--source", default="", help="description of the source, e.g. a public repository URL")
     e.add_argument("--no-contracts", action="store_true", help="skip the contract-drift scan")
+    e.add_argument("--line-rework", action="store_true",
+                   help="store line-level fix links (git blame) so the dataset supports --rework-rule line")
 
     c = sub.add_parser("contracts", help="list contract changes that broke compatibility")
     _common(c)
@@ -119,6 +123,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         from .dataset import load
 
         meta, changes, tags, drift = load(args.input)
+        if args.rework_rule == "line" and not meta.get("line_rework"):
+            print(f"{args.input} has no line-level fix links: export it with --line-rework "
+                  "to use --rework-rule line", file=sys.stderr)
+            return 1
         changes = [c for c in changes if _within(c.timestamp, args.since, args.until)]
         drift = [d for d in drift if _within(d.timestamp, args.since, args.until)]
         name = meta.get("source") or os.path.basename(args.input)
@@ -136,6 +144,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         drift = [] if args.no_contracts else scan_drift(repo, changes)
         commit = _git(repo, ["rev-parse", args.branch]).strip()
+        if args.line_rework:
+            from .lines import add_line_links
+
+            add_line_links(repo, changes)
         save(args.output, changes, read_tags(repo), drift, args.source or name, commit, _as_of(args))
         print(f"wrote {len(changes)} changes and {len(drift)} drift events to {args.output} (commit {commit[:12]})")
         return 0
@@ -152,6 +164,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     drift = [] if args.no_contracts else scan_drift(repo, changes)
+    if args.rework_rule == "line":
+        from .lines import add_line_links
+
+        add_line_links(repo, changes)
     return _analyze(args, name, changes, read_tags(repo), drift, _as_of(args))
 
 
